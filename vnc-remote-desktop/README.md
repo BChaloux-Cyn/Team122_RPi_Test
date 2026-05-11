@@ -1,143 +1,155 @@
-# VNC Remote Desktop — CM5
+# CM5 VNC Remote Desktop Setup
 
-Connect to the Raspberry Pi Compute Module 5 and view/control its desktop from a host computer using VNC.
+## Overview
 
----
-
-## Purpose
-
-Establish a graphical virtual desktop session on the CM5 that is accessible over the network from a Windows, macOS, or Linux host. This avoids needing a physical monitor connected to the CM5.
+This document outlines the steps taken to configure a Raspberry Pi Compute Module 5 (CM5) — without built-in wireless — to connect to WiFi and be accessible via VNC remote desktop from a separate PC.
 
 ---
 
-## Prerequisites
+## Hardware Setup
 
-### Hardware
-- Raspberry Pi Compute Module 5 on a carrier board with network access
-- Host computer on the same network (or direct Ethernet connection)
-
-### CM5 Software
-- Raspberry Pi OS Desktop (64-bit) — **must be the Desktop variant**, not Lite
-- SSH enabled (via `raspi-config` or an `ssh` file in `/boot/firmware/`)
-
-### Host Software
-- An SSH client (built-in on Windows 10+, macOS, Linux)
-- A VNC viewer — recommended: [RealVNC Viewer](https://www.realvnc.com/en/connect/download/viewer/) (free)
+- **Device:** Raspberry Pi Compute Module 5 (without wireless variant)
+- **OS:** Raspberry Pi OS
+- **Wireless:** USB WiFi dongle connected to the CM5 IO Board's USB-A port
+- **Display:** Monitor connected via HDMI
+- **Input:** USB keyboard and mouse (via USB hub to free up ports)
 
 ---
 
-## Step 1 — Enable VNC on the CM5
+## Step 1: Connect to WiFi
 
-Connect to the CM5 via SSH:
+1. Plug the USB WiFi dongle into one of the CM5 IO Board's USB-A ports.
+2. Use a USB hub if needed to accommodate keyboard, mouse, and dongle simultaneously.
+3. Click the **network icon** in the top-right corner of the Raspberry Pi OS taskbar.
+4. Select your WiFi network and enter the password.
 
-```bash
-ssh pi@<CM5_IP_ADDRESS>
-```
+### Verify the connection
 
-Open the Raspberry Pi configuration tool:
-
-```bash
-sudo raspi-config
-```
-
-Navigate to: **Interface Options → VNC → Yes**
-
-Reboot if prompted:
+Open a terminal and run:
 
 ```bash
-sudo reboot
+ping -c 4 google.com
 ```
 
-> **Alternative (headless):** If the CM5 has no display attached, VNC may fail to start because there is no framebuffer. See [Step 1b](#step-1b--headless-virtual-display-no-monitor-attached) below.
+A successful response confirms internet connectivity through the dongle.
 
 ---
 
-## Step 1b — Headless Virtual Display (No Monitor Attached)
+## Step 2: Get the CM5's IP Address
 
-If the CM5 is running without a monitor, you must create a virtual framebuffer so VNC has something to render.
-
-Edit the boot config:
-
-```bash
-sudo nano /boot/firmware/config.txt
-```
-
-Add or uncomment the following lines:
-
-```ini
-# Force a resolution for the virtual display
-hdmi_force_hotplug=1
-hdmi_group=2
-hdmi_mode=82
-```
-
-`hdmi_mode=82` sets 1920×1080 @ 60Hz. Save and reboot:
-
-```bash
-sudo reboot
-```
-
----
-
-## Step 2 — Find the CM5's IP Address
-
-From the CM5 terminal (or via SSH):
+In the terminal, run:
 
 ```bash
 hostname -I
 ```
 
-Note the first IP address shown (e.g., `192.168.1.50`).
+Note the IP address — you will need it to connect from your PC.
 
-Alternatively, check your router's DHCP client list, or use:
+---
+
+## Step 3: Enable VNC via raspi-config
+
+In the terminal, run:
 
 ```bash
-nmap -sn 192.168.1.0/24
+sudo raspi-config
 ```
 
-from the host computer (replace with your subnet).
+Navigate to:
+
+**Interface Options → VNC → Yes**
+
+Finish and reboot when prompted.
 
 ---
 
-## Step 3 — Connect with VNC Viewer
+## Step 4: Install and Configure TigerVNC Server
 
-1. Open **RealVNC Viewer** (or your preferred VNC client) on the host computer.
-2. Enter the CM5's IP address in the address bar:
-   ```
-   192.168.1.50:5900
-   ```
-3. When prompted, enter the CM5 credentials:
-   - **Username:** `pi` (or your configured user)
-   - **Password:** your user password (or the VNC-specific password set in `raspi-config`)
-4. The CM5 desktop should appear in a window on your host computer.
-
----
-
-## Step 4 — (Optional) SSH Tunnel for Security
-
-If connecting over an untrusted network, tunnel VNC over SSH:
+### Install TigerVNC
 
 ```bash
-ssh -L 5900:localhost:5900 pi@<CM5_IP_ADDRESS>
+sudo apt install tigervnc-standalone-server
 ```
 
-Then connect VNC Viewer to `localhost:5900` instead of the CM5's IP directly.
+### Set a VNC password
+
+```bash
+vncpasswd
+```
+
+When prompted:
+- Set a **full access password** (allows full control of the desktop).
+- When asked for a view-only password, select **No** unless specifically needed.
+
+### Start the VNC server
+
+```bash
+vncserver :1
+```
 
 ---
 
-## Troubleshooting
+## Step 5: Connect from Your PC
 
-| Symptom | Likely Cause | Fix |
-|---------|-------------|-----|
-| VNC connection refused | VNC server not running | Re-run `raspi-config` and enable VNC; check `sudo systemctl status vncserver-x11-serviced` |
-| Black/grey screen in VNC | No display detected (headless) | Apply the `config.txt` changes in Step 1b |
-| Authentication failed | Wrong password | Reset VNC password: `vncpasswd` on the CM5 |
-| CM5 not found on network | IP changed or SSH not enabled | Check router DHCP table; re-enable SSH via `raspi-config` |
+1. Download and install **TigerVNC Viewer** (free, open source) from [tigervnc.org](https://tigervnc.org).
+2. Enter the CM5's IP address followed by `:1` — for example: `192.168.1.50:1`
+3. Enter the VNC password set in Step 4.
+4. You should now see the CM5 desktop on your PC.
 
 ---
 
-## Notes
+## Step 6: Configure VNC to Start Automatically on Boot
 
-- Default VNC port is `5900`. If using a display number (`:1`), the port is `5901`.
-- RealVNC is pre-installed on Raspberry Pi OS and integrates tightly with `raspi-config`. Third-party VNC servers (TigerVNC, TightVNC) also work but require manual setup.
-- For persistent sessions that survive disconnects, consider using a terminal multiplexer (`tmux`) alongside VNC or look into `x11vnc` for connecting to an existing X session.
+By default, the VNC server must be started manually after each reboot. To automate this, create a systemd service.
+
+### Create the service file
+
+```bash
+sudo nano /etc/systemd/system/vncserver.service
+```
+
+Paste the following contents:
+
+```ini
+[Unit]
+Description=TigerVNC Server
+After=network.target
+
+[Service]
+Type=forking
+User=pi
+ExecStartPre=-/usr/bin/vncserver -kill :1
+ExecStart=/usr/bin/vncserver :1
+ExecStop=/usr/bin/vncserver -kill :1
+
+[Install]
+WantedBy=multi-user.target
+```
+
+> **Note:** Replace `pi` with your actual username if different.
+
+Save with **Ctrl+O**, then **Enter**, then exit with **Ctrl+X**.
+
+### Enable and start the service
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable vncserver
+sudo systemctl start vncserver
+```
+
+### Reboot to verify
+
+```bash
+sudo reboot
+```
+
+After rebooting, connect from your PC via TigerVNC. The VNC server should be available immediately without any manual intervention.
+
+---
+
+## Result
+
+- CM5 connects to WiFi automatically via USB dongle on boot.
+- TigerVNC server starts automatically on boot.
+- Full graphical desktop is accessible remotely from a PC via TigerVNC Viewer.
