@@ -42,3 +42,12 @@ desktop.ini
 .env
 *.env
 secrets.*
+
+# Claude Code
+.claude/
+
+# Cloned reference repositories
+allwpilib/
+SystemcoreTesting/
+systemcore-sdk/
+Rebuilt-2026/
